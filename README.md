@@ -14,6 +14,12 @@ planner. This repeats until the model answers.
 - **`search_notes`** finds lines in `notes/*.md` and cites the file and line.
   Arguments are validated with Pydantic, queries are literal text, and symlinks
   that lead outside the notes folder are ignored.
+- **Roles** limit which tools exist for a session. A `reader` (the default) can
+  search and calculate. An `operator` can also write notes. You choose the role
+  at startup; it limits the agent, and is not a login for people.
+- **MCP tools**: the notes tools run in a separate local server process. The
+  server enforces the role too and does not receive the API keys. The agent
+  accepts only the tools it asked for by name.
 - **Human approval** pauses the graph before any tool not marked as safe and
   shows the exact arguments. Only an explicit yes runs it. A pending approval
   survives a restart.
@@ -36,6 +42,7 @@ uv sync
 cp .env.example .env   # add GOOGLE_API_KEY
 uv run main.py                  # continue the default conversation
 uv run main.py --thread work    # use a separate conversation
+uv run main.py --role operator  # also allow writing notes, with approval
 ```
 
 Type `exit` to quit. Delete the `data` folder to erase all conversations.

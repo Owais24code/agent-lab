@@ -21,7 +21,9 @@ def build_graph(model, tools, checkpointer, safe_tools: Collection[str] = frozen
     graph = StateGraph(MessagesState)
     graph.add_node("planner", planner)
     graph.add_node(
-        "approval", approval_node(safe_tools), destinations=("tools", "planner")
+        "approval",
+        approval_node(safe_tools, {tool.name for tool in tools}),
+        destinations=("tools", "planner"),
     )
     graph.add_node("tools", ToolNode(tools, handle_tool_errors=tool_error_message))
     graph.add_edge(START, "planner")

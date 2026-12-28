@@ -159,3 +159,33 @@ def test_description_exposes_hidden_characters():
     # Escape codes could erase or reorder what the user believes they approve.
     text = describe_call(call("delete", "a\x1b[2K\rb\u202ec", "1"))
     assert text.splitlines()[-1] == r"    | a\x1b[2K\rb\u202ec"
+
+
+def test_pending_approval_cannot_be_granted_after_losing_the_tool(path, tools, ran):
+    # An operator leaves a write waiting, then the thread is reopened as a reader.
+    delete, look = tools
+    model = ScriptedModel(request(call("delete", "a", "1")), AIMessage("cannot"))
+    with open_memory(path) as memory:
+        with pytest.raises(KeyboardInterrupt):
+            ask(build(model, tools, memory), "go", "t", stop)
+        reader = build(model, [look], memory)
+        assert resume(reader, "t", lambda pending: pytest.fail("asked")) == "cannot"
+    assert ran == []
+    assert "not available" in model.seen[-1][-1].text
+
+
+def test_approved_call_does_not_run_after_losing_the_tool(path, tools, ran):
+    # Here the program stops after the approval but before the tool finishes.
+    @tool
+    def delete(item: str) -> str:
+        """Dangerous."""
+        raise KeyboardInterrupt
+
+    model = ScriptedModel(request(call("delete", "a", "1")), AIMessage("cannot"))
+    with open_memory(path) as memory:
+        with pytest.raises(KeyboardInterrupt):
+            ask(build(model, [delete], memory), "go", "t", lambda pending: True)
+        reader = build(model, [tools[1]], memory)
+        assert resume(reader, "t", lambda pending: pytest.fail("asked")) == "cannot"
+    assert ran == []
+    assert model.seen[-1][-1].status == "error"

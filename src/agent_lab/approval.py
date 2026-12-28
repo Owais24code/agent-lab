@@ -7,12 +7,21 @@ from langgraph.types import Command, Send, interrupt
 DECLINED = "The user declined this action. Do not retry it unless they ask again."
 
 
-def approval_node(safe_tools: Collection[str]):
+UNAVAILABLE = "This tool is not available in the current role."
+
+
+def approval_node(safe_tools: Collection[str], available: Collection[str]):
     """Build a node that lets a tool call through only if it is safe or approved."""
 
     def approval(state: MessagesState) -> Command:
         calls = state["messages"][-1].tool_calls
-        pending = [call for call in calls if call["name"] not in safe_tools]
+        # A saved conversation can hold a request made under a stronger role.
+        # Do not offer the user a choice that this role does not have.
+        pending = [
+            call
+            for call in calls
+            if call["name"] in available and call["name"] not in safe_tools
+        ]
 
         # LangGraph reruns this node from the top after a pause. Collecting every
         # decision here, before any tool starts, keeps tools from running twice.
@@ -25,7 +34,16 @@ def approval_node(safe_tools: Collection[str]):
         remaining = iter(decisions)
         allowed, declined = [], []
         for call in calls:
-            if call["name"] in safe_tools or next(remaining) is True:
+            if call["name"] not in available:
+                declined.append(
+                    ToolMessage(
+                        UNAVAILABLE,
+                        tool_call_id=call["id"],
+                        name=call["name"],
+                        status="error",
+                    )
+                )
+            elif call["name"] in safe_tools or next(remaining) is True:
                 allowed.append(call)
             else:
                 # Every request needs a reply, or the provider rejects the history.
