@@ -1,7 +1,7 @@
 [project]
 name = "agent-lab"
 version = "0.1.0"
-description = "Add your description here"
+description = "A LangGraph agent with human approval, least-privilege roles and MCP tools"
 readme = "README.md"
 authors = [
     { name = "Owais Salauddin Khan", email = "owaissalauddinkhan@gmail.com" }
@@ -9,17 +9,18 @@ authors = [
 requires-python = ">=3.12"
 dependencies = [
     "anyio>=4.16.0",
+    "langchain-core>=1.9.7",
     "langchain-google-genai>=4.6.1",
     "langchain-mcp-adapters>=0.3.2",
-    "langchain-openai>=1.8.11",
     "langgraph>=1.3.6",
     "langgraph-checkpoint-sqlite>=3.2.0",
     "mcp>=1.30.0",
+    "pydantic>=2.14.4",
     "python-dotenv>=1.2.5",
 ]
 
 [project.scripts]
-agent-lab = "agent_lab:main"
+agent-lab = "agent_lab.cli:main"
 
 [build-system]
 requires = ["uv_build>=0.14.0,<0.15.0"]
