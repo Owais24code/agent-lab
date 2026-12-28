@@ -16,7 +16,9 @@ answers.
   that lead outside the notes folder are ignored.
 - **Tool error recovery** returns failures to the model as messages. Details of
   unexpected errors stay in the local log.
-- **`calculator`** and **`word_count`** as simple example tools.
+- **`calculator`** evaluates arithmetic from a syntax tree with an allowlist of
+  operators. It never runs the expression as code, and it limits number size.
+- **`word_count`** as a simple example tool.
 
 ## Run
 
