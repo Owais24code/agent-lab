@@ -1,4 +1,5 @@
 import sqlite3
+import time
 from collections.abc import Iterator
 from contextlib import closing, contextmanager
 from pathlib import Path
@@ -7,6 +8,22 @@ from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 from langgraph.checkpoint.sqlite import SqliteSaver
 
 MEMORY_PATH = Path(__file__).resolve().parents[2] / "data" / "memory.sqlite"
+
+SETUP_TIMEOUT = 5  # seconds
+
+
+def _set_up(saver: SqliteSaver) -> None:
+    # SQLite normally waits for a lock, but switching a new file to WAL mode can
+    # fail at once if another copy of the agent is doing the same. Setup is safe
+    # to repeat, so keep trying for a moment.
+    deadline = time.monotonic() + SETUP_TIMEOUT
+    while True:
+        try:
+            return saver.setup()
+        except sqlite3.OperationalError as error:
+            if "locked" not in str(error) or time.monotonic() > deadline:
+                raise
+            time.sleep(0.05)
 
 
 @contextmanager
@@ -22,4 +39,6 @@ def open_memory(path: Path) -> Iterator[SqliteSaver]:
         # By default, a tampered file could make the loader build any importable
         # Python object. None limits it to LangGraph's built-in safe types.
         serializer = JsonPlusSerializer(allowed_msgpack_modules=None)
-        yield SqliteSaver(connection, serde=serializer)
+        saver = SqliteSaver(connection, serde=serializer)
+        _set_up(saver)
+        yield saver

@@ -1,5 +1,7 @@
 import stat
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
+from threading import Barrier
 
 import pytest
 from langchain_core.messages import AIMessage
@@ -91,3 +93,19 @@ def test_unknown_objects_in_the_file_are_not_rebuilt(tmp_path):
     with open_memory(tmp_path / "memory.sqlite") as memory:
         stored = memory.serde.dumps_typed(Unexpected(1))
         assert not isinstance(memory.serde.loads_typed(stored), Unexpected)
+
+
+def test_several_copies_can_start_on_a_new_database_at_once(tmp_path):
+    copies = 8
+
+    def start(path, barrier):
+        barrier.wait()
+        with open_memory(path) as memory:
+            memory.get_tuple({"configurable": {"thread_id": "t"}})
+
+    # The clash depends on timing, so try it on many new databases.
+    with ThreadPoolExecutor(copies) as pool:
+        for attempt in range(20):
+            path, barrier = tmp_path / f"{attempt}.sqlite", Barrier(copies)
+            for future in [pool.submit(start, path, barrier) for _ in range(copies)]:
+                future.result()
