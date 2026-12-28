@@ -5,8 +5,8 @@ A LangGraph agent built one capability at a time, with a focus on agent security
 ## How it works
 
 The planner asks the model what to do. If the model requests a tool, the graph
-runs it and returns the result to the planner. This repeats until the model
-answers.
+checks whether it needs your approval, runs it and returns the result to the
+planner. This repeats until the model answers.
 
 ## Capabilities
 
@@ -14,6 +14,11 @@ answers.
 - **`search_notes`** finds lines in `notes/*.md` and cites the file and line.
   Arguments are validated with Pydantic, queries are literal text, and symlinks
   that lead outside the notes folder are ignored.
+- **Human approval** pauses the graph before any tool not marked as safe and
+  shows the exact arguments. Only an explicit yes runs it. A pending approval
+  survives a restart.
+- **`write_note`** creates a new file in `notes/` after approval. It never
+  overwrites a note.
 - **Tool error recovery** returns failures to the model as messages. Details of
   unexpected errors stay in the local log.
 - **Conversation memory** is saved to `data/memory.sqlite` after each step and

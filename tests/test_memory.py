@@ -9,6 +9,10 @@ from agent_lab.graph import ask, build_graph
 from agent_lab.memory import open_memory
 
 
+def never(call):
+    raise AssertionError("no approval expected")
+
+
 class ScriptedModel:
     """Stands in for Gemini: replays replies and records what it was shown."""
 
@@ -25,12 +29,12 @@ def test_conversation_continues_after_a_restart(tmp_path):
     path = tmp_path / "data" / "memory.sqlite"
     with open_memory(path) as memory:
         first = ScriptedModel(AIMessage("Hello Sam"))
-        ask(build_graph(first, [], memory), "I am Sam", "chat")
+        ask(build_graph(first, [], memory), "I am Sam", "chat", never)
 
     # Nothing but the file is shared with this second half.
     second = ScriptedModel(AIMessage("Sam"))
     with open_memory(path) as memory:
-        assert ask(build_graph(second, [], memory), "Who am I?", "chat") == "Sam"
+        assert ask(build_graph(second, [], memory), "Who am I?", "chat", never) == "Sam"
 
     assert second.seen == [
         [("human", "I am Sam"), ("ai", "Hello Sam"), ("human", "Who am I?")]
@@ -41,8 +45,8 @@ def test_threads_do_not_see_each_other(tmp_path):
     model = ScriptedModel(AIMessage("ok"), AIMessage("ok"))
     with open_memory(tmp_path / "memory.sqlite") as memory:
         app = build_graph(model, [], memory)
-        ask(app, "my secret", "first")
-        ask(app, "hello", "second")
+        ask(app, "my secret", "first", never)
+        ask(app, "hello", "second", never)
         assert len(app.get_state({"configurable": {"thread_id": "first"}}).values["messages"]) == 2
     assert model.seen[1] == [("human", "hello")]
 
@@ -64,10 +68,10 @@ def test_interrupted_turn_is_finished_before_the_next_message(tmp_path):
     )
     path = tmp_path / "memory.sqlite"
     with open_memory(path) as memory, pytest.raises(KeyboardInterrupt):
-        ask(build_graph(model, [lookup], memory), "look it up", "chat")
+        ask(build_graph(model, [lookup], memory, {"lookup"}), "look it up", "chat", never)
 
     with open_memory(path) as memory:
-        assert ask(build_graph(model, [lookup], memory), "bye", "chat") == "Bye"
+        assert ask(build_graph(model, [lookup], memory, {"lookup"}), "bye", "chat", never) == "Bye"
 
     assert [kind for kind, _ in model.seen[-1]] == ["human", "ai", "tool", "ai", "human"]
 

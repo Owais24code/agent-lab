@@ -59,3 +59,30 @@ def search_notes(query: str, max_results: int = 5) -> str:
     matches = find_matches(query, NOTES_DIR, max_results)
     # An empty string looks like a broken tool; saying so lets the model rephrase.
     return "\n".join(matches) or "No notes matched. Try fewer or different words."
+
+
+class WriteNoteArgs(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # No dots or slashes, so a name can never point outside the notes folder.
+    name: str = Field(
+        pattern=r"^[a-z0-9][a-z0-9-]{0,59}$",
+        description="Short name without extension: lowercase letters, digits and hyphens.",
+    )
+    content: str = Field(min_length=1, max_length=5000, description="Markdown text.")
+
+
+@tool(args_schema=WriteNoteArgs)
+def write_note(name: str, content: str) -> str:
+    """Create a new markdown note. Cannot change or replace an existing note."""
+    path = NOTES_DIR / f"{name}.md"
+    try:
+        # Mode "x" creates the file or fails, in one step. Checking first would
+        # leave a gap in which the file could appear and then be overwritten.
+        with path.open("x", encoding="utf-8") as file:
+            file.write(content)
+    except FileExistsError as error:
+        raise ToolException(f"A note called {path.name} already exists.") from error
+    except FileNotFoundError as error:
+        raise ToolException("The notes folder does not exist.") from error
+    return f"Created {path.name}."

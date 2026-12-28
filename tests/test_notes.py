@@ -3,7 +3,7 @@ from langchain_core.tools import ToolException
 from pydantic import ValidationError
 
 from agent_lab import notes
-from agent_lab.notes import find_matches, search_notes
+from agent_lab.notes import find_matches, search_notes, write_note
 
 
 @pytest.fixture
@@ -86,3 +86,48 @@ def test_tool_returns_matches(notes_dir, monkeypatch):
 def test_invalid_arguments_are_rejected(args):
     with pytest.raises(ValidationError):
         search_notes.invoke(args)
+
+
+@pytest.fixture
+def writable(notes_dir, monkeypatch):
+    monkeypatch.setattr(notes, "NOTES_DIR", notes_dir)
+    return notes_dir
+
+
+def test_write_note_creates_a_searchable_file(writable):
+    write_note.invoke({"name": "new-idea", "content": "Try a sandbox"})
+    assert find_matches("sandbox", writable) == ["new-idea.md:1: Try a sandbox"]
+
+
+def test_write_note_never_overwrites(writable):
+    with pytest.raises(ToolException, match="already exists"):
+        write_note.invoke({"name": "food", "content": "gone"})
+    assert "Buy bread" in (writable / "food.md").read_text()
+
+
+def test_write_note_does_not_write_through_a_symlink(writable):
+    target = writable.parent / "outside.txt"
+    (writable / "link.md").symlink_to(target)
+    with pytest.raises(ToolException):
+        write_note.invoke({"name": "link", "content": "x"})
+    assert not target.exists()
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        {"name": "../escape", "content": "x"},
+        {"name": "/tmp/escape", "content": "x"},
+        {"name": ".hidden", "content": "x"},
+        {"name": "line\n", "content": "x"},
+        {"name": "", "content": "x"},
+        {"name": "ok", "content": ""},
+        {"name": "ok", "content": "x" * 5001},
+        {"name": "ok", "content": "x", "overwrite": True},
+    ],
+)
+def test_write_note_rejects_invalid_arguments(writable, args):
+    before = set(writable.parent.rglob("*"))
+    with pytest.raises(ValidationError):
+        write_note.invoke(args)
+    assert set(writable.parent.rglob("*")) == before
