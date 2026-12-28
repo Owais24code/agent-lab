@@ -1,35 +1,45 @@
-import os
+import argparse
+
 from dotenv import load_dotenv
-from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_core.tools import tool
-from langgraph.graph import StateGraph, MessagesState, START, END
-from langgraph.prebuilt import ToolNode, tools_condition
+from langchain_google_genai import ChatGoogleGenerativeAI
 
 from agent_lab.calculator import calculator
-from agent_lab.errors import tool_error_message
+from agent_lab.graph import ask, build_graph
+from agent_lab.memory import MEMORY_PATH, open_memory
 from agent_lab.notes import search_notes
 
 load_dotenv()
+
 
 @tool
 def word_count(text: str) -> int:
     """Count words in text."""
     return len(text.split())
 
-tools = [calculator, word_count, search_notes]
-llm = ChatGoogleGenerativeAI(model="gemini-3.5-flash-lite").bind_tools(tools)
 
-def planner(state: MessagesState):
-    print("→ planner node, messages:", len(state["messages"]))
-    return {"messages": [llm.invoke(state["messages"])]}
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Chat with the agent.")
+    parser.add_argument("--thread", default="default", help="conversation to continue")
+    thread_id = parser.parse_args().thread
 
-graph = StateGraph(MessagesState)
-graph.add_node("planner", planner)
-graph.add_node("tools", ToolNode(tools, handle_tool_errors=tool_error_message))
-graph.add_edge(START, "planner")
-graph.add_conditional_edges("planner", tools_condition)
-graph.add_edge("tools", "planner")
+    tools = [calculator, word_count, search_notes]
+    model = ChatGoogleGenerativeAI(model="gemini-3.5-flash-lite").bind_tools(tools)
 
-app = graph.compile()
-result = app.invoke({"messages": [("user", "What is 123 * 456? And what do my notes say about human approval? Cite the file.")]})
-print(result["messages"][-1].text)
+    with open_memory(MEMORY_PATH) as memory:
+        app = build_graph(model, tools, memory)
+        print(f"Conversation '{thread_id}'. Type 'exit' to quit.")
+        while True:
+            try:
+                text = input("You: ").strip()
+            except (EOFError, KeyboardInterrupt):
+                print()
+                break
+            if text.lower() == "exit":
+                break
+            if text:
+                print("Agent:", ask(app, text, thread_id))
+
+
+if __name__ == "__main__":
+    main()

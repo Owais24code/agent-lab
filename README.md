@@ -16,6 +16,10 @@ answers.
   that lead outside the notes folder are ignored.
 - **Tool error recovery** returns failures to the model as messages. Details of
   unexpected errors stay in the local log.
+- **Conversation memory** is saved to `data/memory.sqlite` after each step and
+  survives restarts. Each thread is a separate conversation. An interrupted turn
+  is finished before the next message. The file is unencrypted, readable only by
+  its owner and ignored by git.
 - **`calculator`** evaluates arithmetic from a syntax tree with an allowlist of
   operators. It never runs the expression as code, and it limits number size.
 - **`word_count`** as a simple example tool.
@@ -25,8 +29,11 @@ answers.
 ```sh
 uv sync
 cp .env.example .env   # add GOOGLE_API_KEY
-uv run main.py
+uv run main.py                  # continue the default conversation
+uv run main.py --thread work    # use a separate conversation
 ```
+
+Type `exit` to quit. Delete the `data` folder to erase all conversations.
 
 ## Test
 
