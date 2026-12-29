@@ -1,9 +1,11 @@
+import json
 import sys
 
 import pytest
 from mcp import StdioServerParameters
 
-from agent_lab.mcp_tools import notes_server, open_mcp_tools
+from agent_lab.mcp_tools import GATEWAY_LOG, GATEWAY_POLICY, notes_server, open_mcp_tools
+from agent_lab.roles import ROLES, SAFE_TOOLS
 
 # Runs the real server in its own process, pointed at a temporary folder.
 NOTES_SERVER = """
@@ -139,3 +141,22 @@ def test_errors_in_the_program_pass_through_unchanged(error):
         with open_mcp_tools(notes_server("reader"), {"search_notes"}) as tools:
             assert tools
             raise error
+
+
+def test_gateway_runs_in_front_of_the_server():
+    direct = notes_server("operator")
+    through = notes_server("operator", gateway="/opt/gateway")
+    assert through.command == "/opt/gateway"
+    # The gateway stops reading its own options at the first other word, so the
+    # original command must come last and complete.
+    split = through.args.index(direct.command)
+    assert through.args[split:] == [direct.command, *direct.args]
+    assert through.args[:split] == ["-policy", str(GATEWAY_POLICY), "-log", str(GATEWAY_LOG)]
+
+
+def test_gateway_policy_matches_what_agent_lab_considers_safe():
+    # Two lists that disagree would let one layer allow what the other asks about.
+    policy = json.loads(GATEWAY_POLICY.read_text())
+    served = ROLES["operator"] - {"calculator", "word_count"}
+    assert set(policy["allow"]) == served & SAFE_TOOLS
+    assert set(policy["ask"]) == served - SAFE_TOOLS

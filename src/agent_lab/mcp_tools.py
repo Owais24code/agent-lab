@@ -3,6 +3,7 @@ from collections.abc import AsyncIterator, Collection, Iterator
 from contextlib import asynccontextmanager, contextmanager
 from datetime import timedelta
 from functools import partial
+from pathlib import Path
 
 from anyio.from_thread import BlockingPortal, start_blocking_portal
 from langchain_core.tools import BaseTool
@@ -13,12 +14,19 @@ from mcp.client.stdio import stdio_client
 # A stuck server should become an error, not freeze the chat.
 TIMEOUT = timedelta(seconds=30)
 
+_PROJECT = Path(__file__).resolve().parents[2]
+GATEWAY_POLICY = _PROJECT / "gateway-policy.json"
+GATEWAY_LOG = _PROJECT / "data" / "gateway.log"
 
-def notes_server(role: str) -> StdioServerParameters:
+
+def notes_server(role: str, gateway: str | None = None) -> StdioServerParameters:
+    command = [sys.executable, "-m", "agent_lab.notes_server", "--role", role]
+    if gateway:
+        # The gateway starts the server itself and sees every message to it.
+        options = ["-policy", str(GATEWAY_POLICY), "-log", str(GATEWAY_LOG)]
+        command = [gateway, *options, *command]
     # No env is given, so the server gets basics like PATH but not our API keys.
-    return StdioServerParameters(
-        command=sys.executable, args=["-m", "agent_lab.notes_server", "--role", role]
-    )
+    return StdioServerParameters(command=command[0], args=command[1:])
 
 
 @asynccontextmanager

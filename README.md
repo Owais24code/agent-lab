@@ -69,7 +69,25 @@ uv run agent-lab --role operator  # also allow writing notes, with approval
 uv run agent-lab --thread work    # use a separate conversation
 ```
 
-Type `exit` to quit. Delete the `data` folder to erase all conversations.
+Type `exit` to quit. Delete the `data` folder to erase all conversations and the
+gateway log.
+
+### Behind the gateway
+
+[agent-gateway](https://github.com/Owais24code/agent-gateway) is a separate
+program that checks and logs every call to the notes server. Build it next to
+this repo, then:
+
+```sh
+uv run agent-lab --role operator --gateway ../agent-gateway/bin/gateway
+../agent-gateway/bin/gateway -verify data/gateway.log
+```
+
+`gateway-policy.json` lets searches through and asks before writing a note, in a
+macOS dialog. You are then asked twice for each write: here in the chat, and by
+the gateway, which does not rely on this program being right. Answer the dialog
+within 25 seconds, or the call is refused. The calculator and word count run
+inside the agent, so the gateway does not see them.
 
 ## Capabilities
 
@@ -79,6 +97,7 @@ Type `exit` to quit. Delete the `data` folder to erase all conversations.
 | Roles | `reader` (default) searches and calculates; `operator` also writes notes | `roles.py` |
 | Human approval | Pauses before any tool not marked safe; survives a restart | `approval.py` |
 | Memory | Saves each conversation and finishes interrupted turns | `memory.py` |
+| Gateway (optional) | Checks and logs notes calls in a separate program | `mcp_tools.py`, `gateway-policy.json` |
 | MCP notes server | Runs `search_notes` and `write_note` in a separate process | `notes_server.py`, `mcp_tools.py` |
 | Error recovery | Returns tool failures to the model so it can adjust | `errors.py` |
 | Calculator | Evaluates arithmetic without running it as code | `calculator.py` |
